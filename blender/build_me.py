@@ -525,7 +525,7 @@ DOF["focus-4"] = (3.0, .89)   # every sticker in focus
 KEYS = {
     0: ("focus-0", 0, -2, 3.75, 0, .062), 50: ("focus-1", 34, 4, 1.80, -.20, 0), 100: ("focus-2", 54, -3, 1.95, -.235, -.045),
     150: ("focus-3", -58, 6, 1.95, -.23, 0), 200: ("focus-4", -9, 0, 2.05, -.18, 0), 250: ("focus-5", 0, 2, 3.7, -.09, .03),
-    300: ("focus-works", 0, 2, 3.7, -.09, .03), 350: ("focus-works", 0, 2, 3.7, -.50, .03),
+    300: ("focus-works", 0, 2, 4.4, -.09, .06), 350: ("focus-works", 0, 2, 4.4, -.80, .06),
 }
 
 def camera():
@@ -658,8 +658,8 @@ def main():
     cam = g.node(name="Camera", camera=0, translation=pos[0].tolist(), rotation=rot[0].tolist())
     g.j["scenes"] = [{"name": "Scene", "nodes": [cam, man]}]
     g.anim("CameraAction", cam, times, translation=pos, rotation=rot)
-    yaw = np.linspace(0, .35, 21)                               # works: turn a little towards the project cards, face still in view
-    g.anim("manAction", man, np.linspace(250, 350, len(yaw)) / 24, rotation=np.stack([0 * yaw, np.sin(yaw / 2), 0 * yaw, np.cos(yaw / 2)], 1))
+    k = np.linspace(0, 1, 41); yaw = 2 * np.pi * k * k * (3 - 2 * k)   # one full turn before the projects; the camera path then slides the character out
+    g.anim("manAction", man, np.linspace(250, 300, len(yaw)) / 24, rotation=np.stack([0 * yaw, np.sin(yaw / 2), 0 * yaw, np.cos(yaw / 2)], 1))
     # what Scene.tsx looks up by name; a stray "eye" would be spun by the cursor
     names = [n["name"] for n in g.j["nodes"]]
     assert [n for n in names if "eye" in n.lower()] == ["eye1", "eye2"] and {"Camera", *FOCUS} <= set(names)

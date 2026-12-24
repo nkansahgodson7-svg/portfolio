@@ -1523,6 +1523,7 @@ canvas {
   /* 2) 作品集：由「竖滚 pin + 横移」改为上下堆叠的普通滚动 */
   .wk-gallery {
     height: auto !important; /* 覆盖内联 calc(100vh + range) */
+    padding-top: 75vh; /* room for the character's turn before the first card */
   }
   .wk-gallery-sticky {
     position: static;

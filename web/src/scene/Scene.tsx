@@ -130,6 +130,7 @@ function Man2({
     parallaxEase: 0.1,
     stackedPullback: 1.2,
     stackedTimelinePullback: 1.95,
+    stackedEndPullback: 1.1,
     stackedFaceY: 0.44,
   }
 
@@ -448,7 +449,11 @@ function Man2({
       const timeline = THREE.MathUtils.smoothstep(s, -0.8, 0) * (1 - smoothOff)
       tmpVec.current.multiplyScalar(
         isStacked
-          ? THREE.MathUtils.lerp(cam.stackedPullback, cam.stackedTimelinePullback, timeline)
+          ? THREE.MathUtils.lerp(
+              THREE.MathUtils.lerp(cam.stackedPullback, cam.stackedTimelinePullback, THREE.MathUtils.smoothstep(s, -0.8, 0)),
+              cam.stackedEndPullback, // closer from the last stop on, so the bust reaches the bottom edge while it turns
+              THREE.MathUtils.smoothstep(s, M - 2, M - 1)
+            )
           : 1 / Math.sqrt(fit)
       )
       tmpVec.current.add(focusRef.current)
@@ -462,17 +467,21 @@ function Man2({
       // In the stacked layout aim between the focus point and the middle of the head, so close-ups are not cut off.
       tmpVec.current.copy(focusRef.current)
       if (isStacked) {
-        tmpVec.current.x = THREE.MathUtils.lerp(tmpVec.current.x, posX, 0.6 * timeline)
-        tmpVec.current.z = THREE.MathUtils.lerp(tmpVec.current.z, posZ, 0.6 * timeline)
+        // During the turn aim at the axis itself: the focus point circles around it.
+        const toAxis = THREE.MathUtils.lerp(0.6 * timeline, 1, THREE.MathUtils.smoothstep(frame, RESUME_FRAMES, RESUME_FRAMES + 8))
+        tmpVec.current.x = THREE.MathUtils.lerp(tmpVec.current.x, posX, toAxis)
+        tmpVec.current.z = THREE.MathUtils.lerp(tmpVec.current.z, posZ, toAxis)
       }
       tmpVec.current
         .sub(camera.position)
         .applyQuaternion(tmpQuat.current.copy(camera.quaternion).invert())
       const { x: fx, y: fy, z: fz } = tmpVec.current
       const halfH = -fz * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2))
-      const centre = isStacked ? timeline : 0
-      camera.translateX(fx * (1 - fit * (1 - centre)))
-      camera.translateY((fy - cam.stackedFaceY * halfH) * centre)
+      // Stacked: stay centred through the turn, then let the camera path slide the character out sideways.
+      const exit = THREE.MathUtils.smoothstep(frame, RESUME_FRAMES + WORKS_ENTRANCE, totalFrames)
+      const centreX = isStacked ? THREE.MathUtils.smoothstep(s, -0.8, 0) * (1 - exit) : 0
+      camera.translateX(fx * (1 - fit * (1 - centreX)))
+      camera.translateY((fy - cam.stackedFaceY * halfH) * (isStacked ? timeline : 0))
     }
 
     // 3c) Stickers: always on the face; they bounce one after another at the toolkit stop, where HTML buttons follow them.
