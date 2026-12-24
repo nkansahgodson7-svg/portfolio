@@ -1,6 +1,6 @@
 # Godson Nkansah: portfolio
 
-A scroll-driven 3D portfolio. A stylised character reacts to the cursor while the camera moves through my résumé and projects. Its face wears stickers for the languages and tools I use; at the toolkit stop, click one to see where I used it.
+A scroll-driven 3D portfolio. A stylised character reacts to the cursor while the camera moves through my résumé and projects. Its face wears stickers for the languages, tools and projects I work on; at the toolkit stop, click one to read about it.
 
 Built with React, TypeScript, React Three Fiber and Vite.
 

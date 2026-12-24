@@ -494,7 +494,7 @@ function Man2({
     const clickable = s > STICKER_STOP - 0.1 && !inWorks
     camera.updateMatrixWorld()
     stickers.forEach((o: any, i: number) => {
-      const t = THREE.MathUtils.clamp((s - (STICKER_STOP - 0.45) - i * 0.045) / 0.16, 0, 1)
+      const t = THREE.MathUtils.clamp((s - (STICKER_STOP - 0.45) - i * 0.025) / 0.16, 0, 1)
       o.scale.setScalar(1 + 0.4 * Math.sin(Math.PI * t))
       const el = stickerEls.current.buttons[i]
       if (!el) return

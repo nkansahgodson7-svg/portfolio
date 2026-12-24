@@ -470,14 +470,20 @@ def glints():
 
 
 # ---------- stickers ----------
-# name, atlas cell (3 x 2 grid in stickers.svg/png), x, y on the face, half size, tilt in degrees
+# name, atlas cell (4 x 3 grid in stickers.svg/png), x, y on the face, half size, tilt in degrees
 STICKERS = [
     ("python", 0, (-.138, .340), .049, 10),     # Python
     ("typescript", 1, (.138, .335), .043, -9),      # TypeScript
-    ("javascript", 2, (-.102, .635), .034, 14),     # JavaScript
-    ("react", 3, (.096, .642), .041, -12),     # React
+    ("javascript", 2, (-.132, .612), .030, 10),     # JavaScript
+    ("react", 3, (.084, .692), .034, -12),     # React
     ("rust", 4, (-.122, .200), .036, -14),    # Rust
     ("kotlin", 5, (.122, .200), .031, 12),      # Kotlin
+    ("gosyn", 6, (0, .705), .032, 4),
+    ("gosyn-teacher", 7, (-.084, .692), .031, 12),
+    ("studyloop", 9, (-.044, .618), .030, -6),
+    ("skim", 10, (0, .180), .030, -5),
+    ("gosyn-admin", 8, (.132, .612), .030, -10),
+    ("quiz", 11, (.044, .618), .030, 8),
 ]
 
 def stickers(k=18):
@@ -497,7 +503,7 @@ def stickers(k=18):
         for _ in range(60):
             p -= .7 * np.clip(skin(p), -.02, .03)[:, None] * n
         m = normals(skin, p, .004)
-        uv = np.stack([(cell % 3 + (gx + 1) / 2) / 3, (cell // 3 + (1 - gy) / 2) / 2], -1)
+        uv = np.stack([(cell % 4 + (gx + 1) / 2) / 4, (cell // 4 + (1 - gy) / 2) / 3], -1)
         yield name, c[0], p + m * .0024, m, np.concatenate([q[:, [0, 1, 2]], q[:, [0, 2, 3]]]), uv
 
 
@@ -639,7 +645,7 @@ def main():
     v, n, t = lashes(); part("lashes", v, n, t, flat(v, HAIR) * .4, .7)
     g.image(Path(__file__).with_name("stickers.png").read_bytes())
     for name, c, v, n, t, uv in stickers():                     # one object each, pivot at its centre, so Scene.tsx can bounce them
-        m = g.mesh(f"sticker-{name}", v - c, n, t, flat(v, "#ffffff") * ao(v, n, .4), .6, pack=False)
+        m = g.mesh(f"sticker-{name}", v - c, n, t, flat(v, "#c4c4c4") * ao(v, n, .4), 1, pack=False)   # matte and a bit dark: the lights wash out white tiles on the forehead
         g.textured(m, uv)
         kids.append(g.node(name=f"sticker-{name}", mesh=m, translation=c.tolist()))
     v, n, t = cords(); part("cords", v, n, t, flat(v, CORD) * ao(v, n, .5), .8)

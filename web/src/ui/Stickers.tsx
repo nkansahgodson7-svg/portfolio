@@ -30,7 +30,7 @@ export default function Stickers() {
           key={s.id}
           className="sticker-btn"
           data-sticker={s.id}
-          aria-label={`${s.name}: where I have used it`}
+          aria-label={`About ${s.name}`}
           aria-expanded={open === s.id}
           onClick={() => setOpen(open === s.id ? null : s.id)}
         />

@@ -64,7 +64,7 @@ const RESUME: { title: string; entries: ResumeEntry[] } = {
         'React, Next.js, React Native, NestJS, Node.js, Tauri, Jetpack Compose, FastAPI',
         'PostgreSQL, SQLite, Prisma, Supabase',
         'Git, GitHub Actions, Docker, Linux, Cloudflare, Playwright',
-        'Tap a sticker on my face to see where I have used it',
+        'Tap a sticker on my face to see the tool or project behind it',
       ],
     },
     {
