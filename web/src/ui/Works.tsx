@@ -223,11 +223,6 @@ export default function Works({ innerRef }: { innerRef: Ref<HTMLElement> }) {
   // 竖滚 pin 转横移：测量整排卡片的实际可横移距离（px），竖滚进度 → 横移
   const galleryRef = useRef<HTMLDivElement>(null)
   const trackRef = useRef<HTMLDivElement>(null)
-  const { scrollYProgress } = useScroll({
-    target: galleryRef,
-    offset: ['start start', 'end end'],
-  })
-
   // track 实际宽度 - 视口宽 = 需要横移的距离；随尺寸/语言变化重测
   const [scrollRange, setScrollRange] = useState(0)
   useEffect(() => {
@@ -243,6 +238,12 @@ export default function Works({ innerRef }: { innerRef: Ref<HTMLElement> }) {
       window.removeEventListener('resize', measure)
     }
   }, [count])
+
+  // Ends after exactly scrollRange px, not at the window's bottom edge, which moves with a phone's address bar.
+  const { scrollYProgress } = useScroll({
+    target: galleryRef,
+    offset: ['start start', `${scrollRange}px start`],
+  })
 
   // px 数值插值（比 vw 字符串更顺）；竖滚行程与横移 1:1
   const x = useTransform(scrollYProgress, [0, 1], [0, -scrollRange])

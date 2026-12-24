@@ -7,19 +7,21 @@ import * as THREE from 'three'
 export default function Env({ intensity }: { intensity: number }) {
   const scene = useThree((s) => s.scene)
   const gl = useThree((s) => s.gl)
+  const invalidate = useThree((s) => s.invalidate)
 
   useEffect(() => {
     const pmrem = new THREE.PMREMGenerator(gl)
     const room = new RoomEnvironment()
     const target = pmrem.fromScene(room, 0.04)
     scene.environment = target.texture
+    invalidate() // phones only draw on demand
     return () => {
       scene.environment = null
       target.dispose()
       room.dispose()
       pmrem.dispose()
     }
-  }, [scene, gl])
+  }, [scene, gl, invalidate])
 
   useEffect(() => {
     scene.environmentIntensity = intensity

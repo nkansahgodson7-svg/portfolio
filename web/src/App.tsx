@@ -9,6 +9,7 @@ import Works from './ui/Works'
 import Stickers from './ui/Stickers'
 import LoadingScreen from './ui/LoadingScreen'
 import { useStore } from './store'
+import { LITE } from './lite'
 
 function Backdrop() {
   // 点击空白处收起详情
@@ -42,7 +43,7 @@ function Hero({ cueOpacity }: { cueOpacity: MotionValue<number> }) {
     <section className="hero">
       <motion.div
         className="about"
-        style={{ filter: blur, opacity }}
+        style={{ filter: LITE ? undefined : blur, opacity }}
       >
         {/* 入场动画放内层，避免其 fill 锁住 opacity 覆盖外层滚动 opacity */}
         <div className="about-intro">
@@ -101,9 +102,11 @@ export default function App() {
       <div className="scene-bg">
         <Canvas
           shadows={{ type: THREE.PCFShadowMap }}
-          dpr={[1, 1.5]}
+          dpr={[1, LITE ? 1.25 : 1.5]}
+          frameloop={LITE ? 'demand' : 'always'}
           camera={{ position: [0, 5, 19], fov: 39, near: 0.1, far: 500 }}
-          gl={{ antialias: false, stencil: false, depth: true, toneMapping: THREE.ACESFilmicToneMapping }}
+          // LITE has no post-processing, so it needs MSAA, and no tone mapping (the effect chain never applied any)
+          gl={{ antialias: LITE, stencil: false, depth: true, toneMapping: LITE ? THREE.NoToneMapping : THREE.ACESFilmicToneMapping }}
         >
           <color attach="background" args={['#0a0e16']} />
           <Suspense fallback={null}>

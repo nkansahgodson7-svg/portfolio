@@ -41,6 +41,8 @@ canvas {
 .scene-bg {
   position: fixed;
   inset: 0;
+  height: 100vh;
+  height: 100lvh; /* fixed size: a phone's address bar must not resize the canvas mid-scroll */
   z-index: 0;
   pointer-events: none; /* 事件穿透，滚动与视差互不干扰 */
 }
@@ -1520,43 +1522,23 @@ canvas {
     display: none;
   }
 
-  /* 2) 作品集：由「竖滚 pin + 横移」改为上下堆叠的普通滚动 */
-  .wk-gallery {
-    height: auto !important; /* 覆盖内联 calc(100vh + range) */
-    padding-top: 75vh; /* room for the character's turn before the first card */
-  }
-  .wk-gallery-sticky {
-    position: static;
-    height: auto;
-    overflow: visible;
-    display: block;
-  }
-  .wk-track {
-    flex-direction: column;
-    height: auto;
-    padding-left: 0; /* 取消右缘外整屏留白 */
-    transform: none !important; /* 覆盖 framer-motion 的 translateX */
+  /* works: the same pinned, sideways gallery as on desktop, one card per screen with the next one peeking in */
+  .works {
+    --wk-card-w: 88vw;
   }
   .wk-card {
-    width: 100%;
-    height: auto;
-    border-left: none;
-    border-top: 1px solid var(--line);
+    padding-left: 24px;
+    padding-right: 24px;
   }
-  .wk-card:last-child {
-    border-right: none;
-  }
-  /* 竖排下横移进度条 / 提示无意义 */
-  .wk-progress,
-  .wk-hint {
-    display: none;
-  }
-  /* 画廊标题从 absolute 改为随内容排布，避免叠在首卡上；窄屏放大更醒目、
-     底部留白拉开与第一张卡的距离 */
   .wk-gallery-title {
-    position: static;
-    padding: clamp(16px, 4vh, 40px) clamp(24px, 6vw, 80px) clamp(20px, 5vh, 48px);
-    font-size: clamp(28px, 8vw, 36px);
+    left: 24px;
+  }
+  .wk-progress {
+    left: 24px;
+    transform: none;
+  }
+  .wk-hint {
+    right: 24px;
   }
 
   /* 作品行：窄屏下标题与右侧数据(播放量/榜单)改为上下排，标题在上、数据在下 */
@@ -1583,5 +1565,12 @@ canvas {
   }
   .wk-line-tag {
     font-size: 11.5px;
+  }
+}
+
+/* short screens: the project list needs the room more than the cover does */
+@media (max-height: 500px), (max-width: 640px) and (max-height: 700px) {
+  .wk-card-cover {
+    display: none;
   }
 }

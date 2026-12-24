@@ -4,6 +4,7 @@ import { useGLTF } from '@react-three/drei'
 import { EffectComposer, Bloom, DepthOfField, SMAA } from '@react-three/postprocessing'
 import * as THREE from 'three'
 import Env from './Env'
+import { LITE } from '../lite'
 import { STICKERS, STICKER_STOP } from '../data/stickers'
 import { FOCUS_POINTS, FRAMES_PER_NODE } from '../data/focusPoints'
 
@@ -21,6 +22,7 @@ const NODE_LINE = 0.3 // 节点"终点"参考线：条目顶部到达视口该�
 // Phones and upright tablets: text goes below the character instead of beside it.
 // Keep in step with the same query in styles.css.
 const stacked = window.matchMedia('(max-width: 640px), (max-aspect-ratio: 1/1)')
+const CURLS_LITE = 0.5 // share of the hair coils drawn on phones
 const DESIGN_ASPECT = 16 / 9 // the camera path is framed for this shape
 
 // 上下渐变背景球（包裹相机），两端颜色可调
@@ -65,6 +67,7 @@ function GradientBackground() {
             // 以地平线(y=0)为中心按陡度拉伸，narrow-fov 下也能看到完整过渡
             float t = clamp(vDir.y * uSteep * 0.5 + 0.5, 0.0, 1.0);
             gl_FragColor = vec4(mix(uBottom, uTop, t), 1.0);
+            #include <colorspace_fragment>
           }
         `}
       />
@@ -130,6 +133,7 @@ function Man2({
     parallaxEase: 0.1,
     stackedPullback: 1.2,
     stackedTimelinePullback: 1.95,
+    stackedStickerPullback: 1.7, // closer at the toolkit stop: bigger stickers to tap
     stackedEndPullback: 1.1,
     stackedFaceY: 0.44,
   }
@@ -162,6 +166,11 @@ function Man2({
       if (o.isMesh) {
         o.castShadow = true
         o.receiveShadow = true
+      }
+      // Phones: fewer hair coils (they are planted in random order), and only the hair under them casts a shadow.
+      if (LITE && o.isInstancedMesh) {
+        o.count = Math.round(o.count * CURLS_LITE)
+        o.castShadow = false
       }
       if (o.isCamera) glbCam = o
       if (/^sticker-/.test(o.name)) stickers.push(o)
@@ -267,13 +276,32 @@ function Man2({
     return () => window.removeEventListener('mousemove', onMove)
   }, [])
 
-  // 移动端 / 触屏（无鼠标可跟随）：关闭眼睛跟随，眼睛保持默认朝向。
-  // 判定 = 触屏指针 或 窄视口（≤640px，与移动端样式断点一致）。
-  const isMobile = useRef(
-    typeof window !== 'undefined' &&
-      (window.matchMedia?.('(pointer: coarse)').matches === true ||
-        window.innerWidth <= 640)
-  )
+  // LITE draws on demand (frameloop in App.tsx): wake up on scroll, and on click to place the sticker note.
+  const invalidate = useThree((s) => s.invalidate)
+  useEffect(() => {
+    if (!LITE) return
+    const wake = () => invalidate()
+    window.addEventListener('scroll', wake, { passive: true })
+    window.addEventListener('click', wake)
+    return () => {
+      window.removeEventListener('scroll', wake)
+      window.removeEventListener('click', wake)
+    }
+  }, [invalidate])
+
+  // The shadow only changes while the character turns, so it is redrawn only then (and after a lost GPU context).
+  const gl = useThree((s) => s.gl)
+  const shadowFrame = useRef(-1)
+  useEffect(() => {
+    gl.shadowMap.autoUpdate = false
+    const redraw = () => (shadowFrame.current = -1)
+    redraw()
+    gl.domElement.addEventListener('webglcontextrestored', redraw)
+    return () => {
+      gl.shadowMap.autoUpdate = true
+      gl.domElement.removeEventListener('webglcontextrestored', redraw)
+    }
+  }, [gl, model])
 
   // 履历锚点 DOM 元素（决定当前播放到第几段）
   const anchorEls = useRef<any>(null)
@@ -298,7 +326,10 @@ function Man2({
   const paraEuler = useRef(new THREE.Euler(0, 0, 0, 'YXZ'))
   const paraQuat = useRef(new THREE.Quaternion())
 
-  useFrame((_, dt) => {
+  useFrame((_, delta) => {
+    const dt = Math.min(delta, 0.1) // the first frame after a pause reports the whole pause
+    // Measure the canvas, not the window: on phones the window height changes as the address bar hides.
+    const { width: viewW, height: viewH } = get().size
     const a = 1 - Math.pow(cam.damping, dt)
 
     // 1) 由履历锚点（文档坐标）算连续索引 s：
@@ -321,11 +352,11 @@ function Man2({
     let sTarget = THREE.MathUtils.clamp(frameSmooth.current / FRAMES_PER_NODE - 1, -1, M - 1)
     if (els && els.length === M && els.every(Boolean)) {
       // 参考线在视口 NODE_LINE 高度；锚点用条目顶部（文字位置，不含底部大 padding）
-      const refLine = window.scrollY + window.innerHeight * nodeLine
+      const refLine = window.scrollY + viewH * nodeLine
       const tops = els.map((el: any) => el.getBoundingClientRect().top + window.scrollY)
       if (refLine <= tops[0]) {
         // 顶部 → sysu 的渐入段：scrollY=0 时 s=-1（第 0 帧），sysu 到达参考线时 s=0
-        const heroScroll = Math.max(1, tops[0] - window.innerHeight * nodeLine)
+        const heroScroll = Math.max(1, tops[0] - viewH * nodeLine)
         sTarget = -1 + dwell(THREE.MathUtils.clamp(window.scrollY / heroScroll, 0, 1))
       } else if (refLine >= tops[M - 1]) {
         sTarget = M - 1
@@ -346,7 +377,7 @@ function Man2({
     let inWorks = false
     if (!galleryEl.current) galleryEl.current = document.querySelector('.wk-gallery')
     if (galleryEl.current) {
-      const ih = window.innerHeight
+      const ih = viewH
       const rectTop = galleryEl.current.getBoundingClientRect().top
       const range = Math.max(0, galleryEl.current.offsetHeight - ih)
       if (rectTop < ih) {
@@ -370,7 +401,13 @@ function Man2({
     const smoothOff = THREE.MathUtils.smoothstep(frameTarget, RESUME_FRAMES, RESUME_FRAMES + WORKS_ENTRANCE)
     const aEff = THREE.MathUtils.lerp(a, 1, smoothOff)
     frameSmooth.current += (frameTarget - frameSmooth.current) * aEff
+    if (LITE && Math.abs(frameTarget - frameSmooth.current) > 0.01) invalidate()
     const frame = frameSmooth.current
+    const turnFrame = THREE.MathUtils.clamp(frame, RESUME_FRAMES, RESUME_FRAMES + WORKS_ENTRANCE)
+    if (turnFrame !== shadowFrame.current) {
+      shadowFrame.current = turnFrame
+      gl.shadowMap.needsUpdate = true
+    }
     // 所有 clip 共享时间轴：time = frame/FPS，各自钳到自身时长
     // （较短的 clip 播完后保持末帧，相机 clip CameraAction 走满 totalFrames）
     if (actions.current.length) {
@@ -445,12 +482,16 @@ function Man2({
         .sub(focusRef.current)
         .applyQuaternion(paraQuat.current)
       // Fit the path to this screen's shape: pull back a little when it is narrower than designed.
-      const fit = Math.min(1, window.innerWidth / window.innerHeight / DESIGN_ASPECT)
+      const fit = Math.min(1, viewW / viewH / DESIGN_ASPECT)
       const timeline = THREE.MathUtils.smoothstep(s, -0.8, 0) * (1 - smoothOff)
       tmpVec.current.multiplyScalar(
         isStacked
           ? THREE.MathUtils.lerp(
-              THREE.MathUtils.lerp(cam.stackedPullback, cam.stackedTimelinePullback, THREE.MathUtils.smoothstep(s, -0.8, 0)),
+              THREE.MathUtils.lerp(
+                THREE.MathUtils.lerp(cam.stackedPullback, cam.stackedTimelinePullback, THREE.MathUtils.smoothstep(s, -0.8, 0)),
+                cam.stackedStickerPullback,
+                THREE.MathUtils.smoothstep(s, STICKER_STOP - 1, STICKER_STOP)
+              ),
               cam.stackedEndPullback, // closer from the last stop on, so the bust reaches the bottom edge while it turns
               THREE.MathUtils.smoothstep(s, M - 2, M - 1)
             )
@@ -501,20 +542,20 @@ function Man2({
       el.style.visibility = clickable ? 'visible' : 'hidden'
       if (!clickable) return
       o.getWorldPosition(tmpVec.current).project(camera)
-      const x = (tmpVec.current.x * 0.5 + 0.5) * window.innerWidth
-      const y = (0.5 - tmpVec.current.y * 0.5) * window.innerHeight
+      const x = (tmpVec.current.x * 0.5 + 0.5) * viewW
+      const y = (0.5 - tmpVec.current.y * 0.5) * viewH
       el.style.transform = `translate(${x}px, ${y}px) translate(-50%, -50%)`
       const info = stickerEls.current.info
       if (info?.dataset.stickerInfo === STICKERS[i].id) {
         const half = info.offsetWidth / 2 + 12
-        const left = THREE.MathUtils.clamp(x, half, window.innerWidth - half)
+        const left = THREE.MathUtils.clamp(x, half, viewW - half)
         info.style.transform = `translate(${left}px, ${y + 34}px) translateX(-50%)`
       }
     })
     if (stickerEls.current.info) stickerEls.current.info.style.visibility = clickable ? 'visible' : 'hidden'
 
     // 4) 眼睛跟随（用当前激活相机做屏幕投影）；移动端 / 触屏则跳过
-    if (!eye.enabled || eyes.length === 0 || isMobile.current) return
+    if (!eye.enabled || eyes.length === 0 || LITE) return
     const sx = eye.invertX ? -1 : 1
     const sy = eye.invertY ? -1 : 1
 
@@ -642,7 +683,7 @@ export default function Scene() {
         <Man2 focusRef={focusRef} frameRef={frameRef} dofBokehRef={dofBokehRef} dofRangeRef={dofRangeRef} />
       </Suspense>
 
-      <Post2 focusRef={focusRef} frameRef={frameRef} dofBokehRef={dofBokehRef} dofRangeRef={dofRangeRef} />
+      {!LITE && <Post2 focusRef={focusRef} frameRef={frameRef} dofBokehRef={dofBokehRef} dofRangeRef={dofRangeRef} />}
     </>
   )
 }

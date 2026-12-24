@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Canvas, invalidate, useFrame } from '@react-three/fiber'
 import { DoubleSide, Vector2 } from 'three'
+import { LITE } from '../lite'
 
 // 全屏胶片噪点蒙层（移植自 speakio 首页）：独立 Canvas + multiply 混合，
 // frameloop="demand" 节流到 ~0.8fps，几乎不占性能。
@@ -55,7 +56,8 @@ const fragmentShader = /* glsl */ `
     color += vec3(mask);
     color *= hash(pixel / uResolution.y * 200.0 + 1000.0*hash(vec2(frame * 0.3))) * 4.0;
     color = clamp(color, 0.0, 1.0);
-    gl_FragColor = vec4(color, ${num(CONFIG.alpha)});
+    // LITE: black at (1 - brightness) darkens like multiply does, without a slow full-screen blend mode
+    gl_FragColor = ${LITE ? 'vec4(vec3(0.0), 1.0 - dot(color, vec3(0.3333)))' : `vec4(color, ${num(CONFIG.alpha)})`};
   }
 `
 
@@ -76,6 +78,7 @@ function NoisePlane() {
 
   // demand 模式：定时 invalidate 触发重绘，得到缓慢闪动的颗粒
   useEffect(() => {
+    if (LITE) return // still grain: each redraw stalls a phone's scroll for several frames
     const interval = setInterval(() => invalidate(), 1000 / frameRate)
     return () => clearInterval(interval)
   }, [])
@@ -119,7 +122,7 @@ export default function NoiseOverlay() {
         overflow: 'hidden',
         pointerEvents: 'none',
         zIndex: CONFIG.zIndex,
-        mixBlendMode: 'multiply',
+        mixBlendMode: LITE ? undefined : 'multiply',
       }}
     >
       <Canvas
