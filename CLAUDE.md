@@ -7,7 +7,7 @@ Conventions for **AI coding assistants** (Claude Code / Cursor / Copilot, etc.) 
 The repo has three parts:
 
 - **[`web/`](web)** — the front-end app (every code convention in this file lives here).
-- **[`blender/`](blender)** — the 3D scene source `sen.blend` (character + camera animation + focus-anchor empties). The source you edit before exporting the glb.
+- **[`blender/`](blender)** — `build_me.py` sculpts the character, stickers and camera path in code and writes `web/public/models/me.glb` (`uv run blender/build_me.py`). Sticker art: `stickers.svg` → `rsvg-convert stickers.svg -o stickers.png`. `sen.blend` is the original author's scene and is not used.
 - **[`tutor/`](tutor)** — fork-it-yourself tutorials for users (deployment, stickers, …; more coming).
 
 **Every code / asset path below is relative to `web/`** (e.g. `src/App.tsx` means `web/src/App.tsx`), and npm commands run inside `web/`; docs like `LICENSE` / `NOTICE` / `CLAUDE.md` sit at the repo root.
@@ -29,7 +29,7 @@ No tests. Linting is `npm run lint` (lightweight ESLint, `no-explicit-any` disab
 ## Architecture
 
 - **Pure front-end SPA**: `index.html` → `src/main.tsx` → `src/App.tsx` (one fixed `<Canvas>` 3D background + a scrollable HTML overlay). No backend, no router.
-- **3D background**: `src/scene/Scene.tsx` — loads `public/models/me.glb` and, using the glb's own camera animation, wipes through it in 5 scroll-driven segments, layering auto-focus depth-of-field and eye-follows-cursor on top. Lighting comes from `src/scene/Env.tsx` (`public/textures/env.hdr` as IBL).
+- **3D background**: `src/scene/Scene.tsx` — loads `public/models/me.glb` and, using the glb's own camera animation, wipes through it in 5 scroll-driven segments, layering auto-focus depth-of-field and eye-follows-cursor on top. Lighting comes from `src/scene/Env.tsx` (three's built-in `RoomEnvironment` as IBL). Stickers (`src/data/stickers.ts`) are always on the face and become clickable at the toolkit stop; `src/ui/Stickers.tsx` lays real buttons over them. Phones and upright tablets use a stacked layout: the `stacked` query in `Scene.tsx` must match the one in `styles.css`.
 - **Scroll content**: `Hero` in `App.tsx` (About copy lives in `COPY`) → `src/ui/Resume.tsx` (résumé timeline) → `src/ui/Works.tsx` (works gallery + detail modal).
 - **Overlays**: `LoadingScreen` (masks the screen until the model finishes loading), `NoiseOverlay` (film grain), scroll-darken / frosted right rail / hero decorative frame (all in `App.tsx`).
 - **Global state**: `src/store.ts` (zustand, lightweight).
@@ -47,7 +47,7 @@ Every tunable in the scene (lights, camera, depth-of-field, Bloom, character pos
 - **List**: `src/data/works.ts` — section / work titles, meta, tags, external links, and cover mapping (`SECTION_COVERS`). Pure data; `Works.tsx` only renders it.
 - **Detail**: one `src/content/works/<slug>.md` per work (frontmatter + markdown, spec in `src/data/workDocs.ts`), linked via the `slug` on each item in works.ts.
   - **This repo ships without concrete work details**: `content/works/` has only an `example.md` template (its slug matches no work, so it never renders); opening a detail falls back to a **shared placeholder** (intro text + image/video placeholder + empty jump button, copy in `works.ts`'s `detailPlaceholder / phImageLabel / phButtonLabel`). Drop in a `<slug>.md` following `example.md` to render a full detail.
-- **Media**: put images / videos in `public/works/<slug>/` and reference them from the md with `/works/...` absolute paths. `public/works/` is gitignored by default (only the 4 section `covers/` are kept), see `.gitignore`.
+- **Media**: put images / videos in `public/works/<slug>/` and reference them from the md with `/works/...` absolute paths. `public/works/` is gitignored by default (only section `covers/` and each project's `banner.jpg` are kept), see `.gitignore`.
 
 ## Rendering pipeline notes
 
@@ -57,7 +57,7 @@ Every tunable in the scene (lights, camera, depth-of-field, Bloom, character pos
 
 ## Making it yours after a fork
 
-- Swap the 3D character: replace `public/models/me.glb` (its source is `blender/sen.blend` at the repo root — edit it in Blender and export the glb), or rewrite `Scene.tsx` to use your own scene. The code looks these up in the glb **by object name**; whatever is missing, that feature breaks:
+- Swap the 3D character: replace `public/models/me.glb` (its source is `blender/build_me.py`), or rewrite `Scene.tsx` to use your own scene. The code looks these up in the glb **by object name**; whatever is missing, that feature breaks:
   - **Camera + camera-animation clip named `CameraAction`** — the scroll-driven camera path (played by wiping frame-by-frame through `useGLTF`'s `animations`). Its total frame count is read at runtime (24fps), not hardcoded.
   - **`focus-start`** (or `focus-0`) — the hero's starting focus anchor (an empty); both names are accepted.
   - **The timeline focus anchors** (empties) — one per résumé entry, listed in order in **`src/data/focusPoints.ts`** (`FOCUS_POINTS`, the single source of truth shared by `Scene.tsx` and `Resume.tsx`). The count is dynamic: change the list + `Resume.tsx`'s entries together and everything (node count, frame ranges) adapts. This repo ships `focus-1 / focus-2 / focus-3 / focus-4 / focus-5` (the hero anchor uses `focus-0`).

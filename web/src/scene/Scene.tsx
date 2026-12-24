@@ -4,6 +4,7 @@ import { useGLTF } from '@react-three/drei'
 import { EffectComposer, Bloom, DepthOfField, SMAA } from '@react-three/postprocessing'
 import * as THREE from 'three'
 import Env from './Env'
+import { STICKERS, STICKER_STOP } from '../data/stickers'
 import { FOCUS_POINTS, FRAMES_PER_NODE } from '../data/focusPoints'
 
 useGLTF.preload(`${import.meta.env.BASE_URL}models/me.glb`)
@@ -14,7 +15,13 @@ const M = POINTS.length // 时间轴节点数（= 履历条数），从名单推
 const RESUME_FRAMES = M * FRAMES_PER_NODE // 履历区帧数：每节点 FRAMES_PER_NODE 帧（节点 k → 第 k·50 帧）
 const WORKS_ENTRANCE = 50 // 作品区"入场"（画廊屏幕从底部滑入覆盖）占的帧数
 const FPS = 24 // 所有 clip @24fps 共享时间轴；相机动画总帧数运行时从 CameraAction clip 读（见 totalFrames）
+const NODE_LINE_STACKED = 0.56 // stacked layout: cards stop in the lower half, under the face
 const NODE_LINE = 0.3 // 节点"终点"参考线：条目顶部到达视口该高度(从上 30%)时锁定为该节点
+
+// Phones and upright tablets: text goes below the character instead of beside it.
+// Keep in step with the same query in styles.css.
+const stacked = window.matchMedia('(max-width: 640px), (max-aspect-ratio: 1/1)')
+const DESIGN_ASPECT = 16 / 9 // the camera path is framed for this shape
 
 // 上下渐变背景球（包裹相机），两端颜色可调
 function GradientBackground() {
@@ -65,7 +72,7 @@ function GradientBackground() {
   )
 }
 
-// 所有光源（HDRI 环境 + 半球 + 主/补方向光）
+// 所有光源（环境光 + 半球 + 主/补方向光）
 function Lights() {
   const c = {
     envIntensity: 0.85,
@@ -82,15 +89,7 @@ function Lights() {
 
   return (
     <>
-      <Env
-        intensity={c.envIntensity}
-        rotationX={0}
-        rotationY={0}
-        rotationZ={0}
-        asBackground={false}
-        bgIntensity={0.4}
-        bgBlur={0}
-      />
+      <Env intensity={c.envIntensity} />
       <hemisphereLight args={[c.hemiSky, c.hemiGround, c.hemiIntensity]} />
       <directionalLight
         position={c.keyPos}
@@ -122,15 +121,16 @@ function Man2({
   const scale = 2.25
   const rotationY = 0
 
-  // mobilePullback：移动端相机沿「焦点→相机」方向拉远的倍率（1 = 不变，1.2 = 远 20%）
-  // mobileTimelineShift：移动端「时间轴阶段」相机水平位移，单位=视距占比（正=左移，负=右移，0=关）
+  // stackedPullback / stackedTimelinePullback: how much further back the camera sits in the stacked layout
+  // stackedFaceY: where the focus point sits on screen there (0 = middle, 1 = top edge)
   const cam = {
     damping: 0.1,
     dwell: 0.35,
     parallax: 4,
     parallaxEase: 0.1,
-    mobilePullback: 1.2,
-    mobileTimelineShift: 0.12,
+    stackedPullback: 1.2,
+    stackedTimelinePullback: 1.95,
+    stackedFaceY: 0.44,
   }
 
   const eye = {
@@ -149,9 +149,10 @@ function Man2({
   const { scene, animations } = useGLTF(`${import.meta.env.BASE_URL}models/me.glb`)
 
   // 克隆模型；收集眼睛对象、聚焦锚点对象、glb 自带相机、各锚点景深开关
-  const { model, eyes, points, startPoint, glbCam, focusNode, dof } = useMemo(() => {
+  const { model, eyes, stickers, points, startPoint, glbCam, focusNode, dof } = useMemo(() => {
     const clone = scene.clone(true)
     const eyes: any[] = []
+    const stickers: any[] = []
     const pmap: Record<string, any> = {}
     let startPoint: any = null
     let glbCam: any = null
@@ -162,6 +163,7 @@ function Man2({
         o.receiveShadow = true
       }
       if (o.isCamera) glbCam = o
+      if (/^sticker-/.test(o.name)) stickers.push(o)
       // 首页锚点：兼容旧名 focus-start 与 intro3d 统一命名 focus-0
       if (o.name === 'focus-start' || o.name === 'focus-0') startPoint = o
       if (o.name === 'focus-works') focusNode = o
@@ -205,6 +207,7 @@ function Man2({
     return {
       model: clone,
       eyes,
+      stickers: STICKERS.map((k) => stickers.find((o) => o.name === `sticker-${k.id}`)).filter(Boolean),
       points: pts,
       startPoint: start,
       glbCam,
@@ -273,6 +276,7 @@ function Man2({
 
   // 履历锚点 DOM 元素（决定当前播放到第几段）
   const anchorEls = useRef<any>(null)
+  const stickerEls = useRef<any>(null)
   // 作品区画廊 DOM 元素（决定作品入场 / 横移阶段的帧）
   const galleryEl = useRef<any>(null)
 
@@ -302,6 +306,8 @@ function Man2({
       anchorEls.current = POINTS.map((n) => document.querySelector(`[data-point="${n}"]`))
     }
     const els = anchorEls.current
+    const isStacked = stacked.matches
+    const nodeLine = isStacked ? NODE_LINE_STACKED : NODE_LINE
     // 节点停顿：对每段滚动做停顿重映射——靠近某节点的一段滚动里 s 保持不变（停顿），
     // 段中部快速过渡到下一节点。只改"滚动→s"的节奏，glb 动画仍是 s 的线性函数。
     const d = THREE.MathUtils.clamp(cam.dwell, 0, 0.49)
@@ -314,11 +320,11 @@ function Man2({
     let sTarget = THREE.MathUtils.clamp(frameSmooth.current / FRAMES_PER_NODE - 1, -1, M - 1)
     if (els && els.length === M && els.every(Boolean)) {
       // 参考线在视口 NODE_LINE 高度；锚点用条目顶部（文字位置，不含底部大 padding）
-      const refLine = window.scrollY + window.innerHeight * NODE_LINE
+      const refLine = window.scrollY + window.innerHeight * nodeLine
       const tops = els.map((el: any) => el.getBoundingClientRect().top + window.scrollY)
       if (refLine <= tops[0]) {
         // 顶部 → sysu 的渐入段：scrollY=0 时 s=-1（第 0 帧），sysu 到达参考线时 s=0
-        const heroScroll = Math.max(1, tops[0] - window.innerHeight * NODE_LINE)
+        const heroScroll = Math.max(1, tops[0] - window.innerHeight * nodeLine)
         sTarget = -1 + dwell(THREE.MathUtils.clamp(window.scrollY / heroScroll, 0, 1))
       } else if (refLine >= tops[M - 1]) {
         sTarget = M - 1
@@ -437,26 +443,66 @@ function Man2({
         .copy(camPos.current)
         .sub(focusRef.current)
         .applyQuaternion(paraQuat.current)
-      // 移动端沿「焦点→相机」方向整体拉远：焦点屏幕位置不变，主体更小、留白更多
-      if (isMobile.current) tmpVec.current.multiplyScalar(cam.mobilePullback)
+      // Fit the path to this screen's shape: pull back a little when it is narrower than designed.
+      const fit = Math.min(1, window.innerWidth / window.innerHeight / DESIGN_ASPECT)
+      const timeline = THREE.MathUtils.smoothstep(s, -0.8, 0) * (1 - smoothOff)
+      tmpVec.current.multiplyScalar(
+        isStacked
+          ? THREE.MathUtils.lerp(cam.stackedPullback, cam.stackedTimelinePullback, timeline)
+          : 1 / Math.sqrt(fit)
+      )
       tmpVec.current.add(focusRef.current)
       camera.position.copy(tmpVec.current)
       camera.quaternion.multiplyQuaternions(paraQuat.current, camQuat.current)
-      // 移动端「时间轴阶段」把镜头整体左移，让主体从满宽文字后错开。
-      // 权重：从 Hero 渐入(s: -0.8→0.3)、进入作品区随 smoothOff 渐出 → 无跳变。
-      if (isMobile.current && cam.mobileTimelineShift !== 0) {
-        const tlWeight = THREE.MathUtils.smoothstep(s, -0.8, 0.3) * (1 - smoothOff)
-        if (tlWeight > 0) {
-          // translateX 沿局部 +X（屏幕右）；取负 → 相机左移
-          const dist = camera.position.distanceTo(focusRef.current)
-          camera.translateX(-dist * cam.mobileTimelineShift * tlWeight)
-        }
-      }
       if (camera.fov !== glbCam.fov) {
         camera.fov = glbCam.fov
         camera.updateProjectionMatrix()
       }
+      // Keep the subject at the same relative spot on screen; stacked: centred, in the upper half.
+      // In the stacked layout aim between the focus point and the middle of the head, so close-ups are not cut off.
+      tmpVec.current.copy(focusRef.current)
+      if (isStacked) {
+        tmpVec.current.x = THREE.MathUtils.lerp(tmpVec.current.x, posX, 0.6 * timeline)
+        tmpVec.current.z = THREE.MathUtils.lerp(tmpVec.current.z, posZ, 0.6 * timeline)
+      }
+      tmpVec.current
+        .sub(camera.position)
+        .applyQuaternion(tmpQuat.current.copy(camera.quaternion).invert())
+      const { x: fx, y: fy, z: fz } = tmpVec.current
+      const halfH = -fz * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2))
+      const centre = isStacked ? timeline : 0
+      camera.translateX(fx * (1 - fit * (1 - centre)))
+      camera.translateY((fy - cam.stackedFaceY * halfH) * centre)
     }
+
+    // 3c) Stickers: always on the face; they bounce one after another at the toolkit stop, where HTML buttons follow them.
+    if (!stickerEls.current) {
+      stickerEls.current = {
+        buttons: STICKERS.map((k) => document.querySelector(`[data-sticker="${k.id}"]`)),
+        info: document.querySelector('.sticker-info'),
+      }
+    }
+    const clickable = s > STICKER_STOP - 0.1 && !inWorks
+    camera.updateMatrixWorld()
+    stickers.forEach((o: any, i: number) => {
+      const t = THREE.MathUtils.clamp((s - (STICKER_STOP - 0.45) - i * 0.045) / 0.16, 0, 1)
+      o.scale.setScalar(1 + 0.4 * Math.sin(Math.PI * t))
+      const el = stickerEls.current.buttons[i]
+      if (!el) return
+      el.style.visibility = clickable ? 'visible' : 'hidden'
+      if (!clickable) return
+      o.getWorldPosition(tmpVec.current).project(camera)
+      const x = (tmpVec.current.x * 0.5 + 0.5) * window.innerWidth
+      const y = (0.5 - tmpVec.current.y * 0.5) * window.innerHeight
+      el.style.transform = `translate(${x}px, ${y}px) translate(-50%, -50%)`
+      const info = stickerEls.current.info
+      if (info?.dataset.stickerInfo === STICKERS[i].id) {
+        const half = info.offsetWidth / 2 + 12
+        const left = THREE.MathUtils.clamp(x, half, window.innerWidth - half)
+        info.style.transform = `translate(${left}px, ${y + 34}px) translateX(-50%)`
+      }
+    })
+    if (stickerEls.current.info) stickerEls.current.info.style.visibility = clickable ? 'visible' : 'hidden'
 
     // 4) 眼睛跟随（用当前激活相机做屏幕投影）；移动端 / 触屏则跳过
     if (!eye.enabled || eyes.length === 0 || isMobile.current) return
